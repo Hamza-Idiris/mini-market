@@ -1,69 +1,68 @@
-# Suuq Baraka - POS Kaashiyaha + Maamulka Supervisor-ka
+# Mini Market - Cashier POS + Supervisor Management
 
-React + TypeScript + Tailwind + Lucide (frontend) - Express + SQLite (backend). Interface-ka oo dhan waa Soomaali.
+React + TypeScript + Tailwind + Lucide (frontend) - Express + SQLite (backend). The entire UI is in Somali.
 
-## Rakibid (mar keliya)
-Waxaad u baahan tahay Node.js 18 ama ka sare (nodejs.org). Kadib, gudaha folderka:
+## Installation (one-time)
+You need Node.js 18 or higher (nodejs.org). Then, inside the project folder:
 
     npm install
     npm run build
     npm start
 
-Fur: http://localhost:3001  (aaladaha kale ee shabakadda: http://IP-ga-server-ka:3001)
-Maalmaha kale: `npm start` oo keliya.
+Open: `http://localhost:3001` (other devices on the network: `http://<server-ip>:3001`)  
+On subsequent days: just run `npm start`.
 
-PIN-ka tijaabada: Kaashiye Axmed = 1234, Faadumo = 2345, Supervisor (Maxamuud Xasan) = 9999.
-**Beddel PIN-yadan** (Supervisor -> Nidaam -> PIN) ka hor intaadan isticmaalin dukaanka dhabta ah.
+Test PINs: Cashier Axmed = `1234`, Faadumo = `2345`, Supervisor (Maxamuud Xasan) = `9999`.  
+**Change these PINs** (`Supervisor -> Nidaam -> PIN`) before using in a real store.
 
-## Xogta (database)
-- Faylka: `server/data/pos.sqlite` (SQLite, WAL). Iib kasta waa transaction: ama dhammaystiran ama midna (kayd ma lumo).
-- Iibab isku id ah mar keliya ayaa la kaydiyaa (idempotent), xataa haddii la diro 3 jeer isku mar.
-- Haddii aad hore u haysatay `server/data/db.json` (nooca hore), si toos ah ayaa loo soo dejin doonaa marka ugu horreysa.
-- Xogta tijaabada ah (35 badeeco) waxaa laga abuuraa `server/seed.js` kaliya marka database-ku madhan yahay.
-  Si aad ugu bilowdo xog dhab ah: jooji server-ka, tirtir `server/data/pos.sqlite*`, kadibna tirtir badeecooyinka tijaabada ee `seed.js`
-  ama ku dar badeecooyinkaaga Supervisor -> Badeeco.
+## Database
+- File: `server/data/pos.sqlite` (SQLite, WAL). Every sale is a transaction: either completely saved or not at all (no lost stock).
+- Duplicate sales with the same ID are saved only once (idempotent), even if sent 3 times simultaneously.
+- If you previously had `server/data/db.json` (older version), it will be imported automatically on first run.
+- Sample data (35 products) is generated from `server/seed.js` only when the database is empty.
+  To start with real data: stop the server, delete `server/data/pos.sqlite*`, then remove the sample products in `seed.js` or add your own products via `Supervisor -> Badeeco`.
 
-## Kaydka (backup)
-- **Toos:** marka server-ku bilowdo iyo kasta 6 saacadood (BACKUP_EVERY_HOURS), waxaa la sameeyaa nuqul ku jira `server/data/backups/`.
-  Waxaa la hayaa 40 ugu dambeeyay (BACKUP_KEEP). Nuqul kasta waa la hubiyaa (quick_check) ka hor intaan la aqbalin.
-- **Gacan:** Supervisor -> Nidaam -> "Samee backup hadda", ama terminal: `npm run backup`.
-- **Soo dejin:** isla boggaas "Soo deji" ka dhig nuqul ku keydso USB ama kombiyuutar kale. **Tan samee bil kasta ugu yaraan.**
-- **Dib-u-celin:** jooji server-ka, kadibna `npm run restore -- pos-YYYYMMDD-HHMMSS-auto.sqlite`.
-  Xogta hadda jirta waa la kaydiyaa (`pos.sqlite.before-restore-...`) ka hor inta aan la bedelin. Fayl xun/jiran waa la diidaa.
-- Si backup-ku u galo meel kale (tusaale USB): `BACKUP_DIR=E:\pos-backups npm start`.
+## Backups
+- **Automatic:** when the server starts and every 6 hours (`BACKUP_EVERY_HOURS`), a copy is created in `server/data/backups/`.
+  The last 40 backups are kept (`BACKUP_KEEP`). Every backup is verified (`quick_check`) before being accepted.
+- **Manual:** `Supervisor -> Nidaam -> "Samee backup hadda"`, or via terminal: `npm run backup`.
+- **Download:** on the same page, click `"Soo deji"` to save a copy to a USB drive or another computer. **Do this at least once a month.**
+- **Restore:** stop the server, then run `npm run restore -- pos-YYYYMMDD-HHMMSS-auto.sqlite`.
+  The current database is backed up (`pos.sqlite.before-restore-...`) before replacing. Corrupted files are rejected.
+- To store backups elsewhere (e.g. USB): `BACKUP_DIR=E:\pos-backups npm start`.
 
-## Doorsoomayaasha (environment)
-`PORT` (3001), `HTTPS_PORT` (3443), `HTTPS_HOSTS`, `DATA_DIR`, `BACKUP_DIR`, `BACKUP_EVERY_HOURS` (6), `BACKUP_KEEP` (40).
+## Environment Variables
+`PORT` (`3001`), `HTTPS_PORT` (`3443`), `HTTPS_HOSTS`, `DATA_DIR`, `BACKUP_DIR`, `BACKUP_EVERY_HOURS` (`6`), `BACKUP_KEEP` (`40`).
 
-## Horumarin
+## Development
     npm run server     # API (port 3001)
-    npm run dev        # Vite (port 5173, /api waa la proxy-gareeyaa)
+    npm run dev        # Vite (port 5173, /api is proxied)
 
-## Ogolaanshaha
-Backend-ka ayaa ilaaliya: `/api/admin/*`, `/api/customers`, `/api/credit-*`, `/api/products`, `/api/stock-adjustments`
-waa Supervisor kaliya (kaashiyuhu wuxuu helaa 403). Qiimaha iibsashada looma diro kaashiyaha. Server-ku wuu dib u xisaabiyaa qiimaha iyo wadarta iib kasta.
+## Permissions
+The backend protects: `/api/admin/*`, `/api/customers`, `/api/credit-*`, `/api/products`, `/api/stock-adjustments`
+as Supervisor-only (cashiers receive `403`). Cost prices are not sent to the cashier. The server recalculates prices and totals for every sale.
 
-## Muuqaalka (Iftiin / Madow)
-Badhanka qorraxda/dayaxa ee kore (ama Maamulka -> Muuqaalka): Iftiin, Madow, ama Nidaamka aaladda. Aalad kasta way xasuusataa doorashadeeda.
+## Theme (Light / Dark)
+Use the sun/moon button at the top (or `Maamulka -> Muuqaalka`): Light, Dark, or System. Each device remembers its choice.
 
-## Daabacaadda thermal iyo sanduuqa lacagta
-Supervisor -> Nidaam -> "Daabacaha iyo Sanduuqa Lacagta":
-1. **Daabacaha shabakadda (LAN/WiFi):** geli IP-ga daabacaha iyo port 9100 (inta badan). Ka hel IP-ga boggaga self-test ee daabacaha.
-2. **Daabacaha USB:** ku xidh kombiyuutarka server-ka, dooro "Daabacaha nidaamka", geli magaca daabacaha.
-   Windows: daabacaha "Share" ka dhig isla magacaas. Linux/macOS: magaca CUPS (`lpstat -p`).
-3. Dooro ballaarka (58/80mm), "Daabac si toos ah", iyo "Fur sanduuqa lacagta", kadibna **Kaydi** iyo **Tijaabi daabacaadda**.
-- **Sanduuqa lacagta** waa inuu ku xidhnaadaa daabacaha (dekedda RJ11/RJ12 ee daabacaha); daabacaha ayaa furaya marka iib kaash ah la dhammeeyo.
-- Fur sanduuqa iyada oo aan iib jirin: kaliya Supervisor (diiwaan ayaa la hayaa - "Furitaannadii ugu dambeeyay").
-- Haddii daabacaha ka fashilmo, app-ku wuxuu furaa daabacaadda caadiga ah ee browser-ka (wax lama lumin).
-- Rasiidada: iib, amaah (leh saxiixa macmiilka), iyo bixinta deynta. Dhammaan waxay leeyihiin Daabac + PDF.
+## Thermal Printing & Cash Drawer
+`Supervisor -> Nidaam -> "Daabacaha iyo Sanduuqa Lacagta"`:
+1. **Network printer (LAN/WiFi):** enter the printer IP and port `9100` (usually). Find the IP from the printer's self-test page.
+2. **USB printer:** connect to the server computer, choose `"Daabacaha nidaamka"`, and enter the printer name.
+   Windows: share the printer with that exact name. Linux/macOS: CUPS name (`lpstat -p`).
+3. Choose paper width (58/80mm), `"Daabac si toos ah"` (auto-print), and `"Fur sanduuqa lacagta"` (open cash drawer), then **Kaydi** (Save) and **Tijaabi daabacaadda** (Test print).
+- **Cash drawer** must be connected to the printer (RJ11/RJ12 port on the printer); the printer opens it when a cash sale is completed.
+- Open drawer without a sale: Supervisor only (logged under `"Furitaannadii ugu dambeeyay"`).
+- If the printer fails, the app falls back to standard browser printing (nothing is lost).
+- Receipts: sale, credit (with customer signature), and debt payment. All support Print + PDF.
 
-## HTTPS (loo baahan yahay PWA iyo offline buuxa ee aaladaha LAN)
-1. Ku bilow server-ka: `npm run start:https` (waxay abuuraysaa shahaado gaar ah; HTTPS port 3443, HTTP 3001 sidii hore).
-2. Aalad kasta (tablet/taleefan/kombiyuutar): fur `http://IP-server:3001/install-cert`, soo deji shahaadada oo ku rakib sida bogga ku qoran (hal mar).
-3. Kadib isticmaal `https://IP-server:3443`.
-- Shahaadada waxaa lagu keydiyaa `server/data/certs/`. **`ca-key.pem` ha la wadaagin** - kaliya aaladaha dukaankaaga ku rakib CA-ga.
-- Haddii IP-ga server-ka isbeddelo, shahaadada waa la cusboonaysiiyaa marka server-ka dib loo bilaabo (aalad kasta CA-ga hore ayuu ku sii kalsoonaan doonaa).
-- Magacyo dheeri ah: `HTTPS_HOSTS=pos.local,192.168.1.10 npm run start:https`.
+## HTTPS (required for PWA and full offline support on LAN devices)
+1. Start the server: `npm run start:https` (generates a self-signed certificate; HTTPS port `3443`, HTTP `3001` as before).
+2. On each device (tablet/phone/computer): open `http://<server-ip>:3001/install-cert`, download the certificate, and install it as instructed on the page (one-time).
+3. Then use `https://<server-ip>:3443`.
+- Certificates are stored in `server/data/certs/`. **Do not share `ca-key.pem`** — only install the CA on your store's devices.
+- If the server IP changes, the certificate is renewed when the server restarts (each device will continue trusting the existing CA).
+- Extra hostnames: `HTTPS_HOSTS=pos.local,192.168.1.10 npm run start:https`.
 
-## Daabacaadda browser-ka
-Haddii daabacaha toos ah aan la habayn: daabacaadda 80mm ee caadiga ah ee browser-ka (driver-ka OS).
+## Browser Printing
+If no direct thermal printer is configured: standard 80mm browser printing is used (OS driver).
