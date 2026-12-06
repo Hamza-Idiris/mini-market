@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --surface: 248 250 252; --card: 255 255 255; --ink: 15 23 42; --muted: 100 116 139; --line: 226 232 240;
+    --s50: 248 250 252; --s100: 241 245 249; --s200: 226 232 240; --s300: 203 213 225; --s400: 148 163 184;
+    --p50: 236 253 245; --p100: 209 250 229; --p200: 167 243 208; --p-ink: 4 120 87;
+  }
+  .dark {
+    color-scheme: dark;
+    --surface: 8 13 24; --card: 17 25 40; --ink: 226 232 240; --muted: 148 163 184; --line: 36 48 73;
+    --s50: 20 29 46; --s100: 28 39 60; --s200: 40 54 80; --s300: 71 85 105; --s400: 100 116 139;
+    --p50: 12 46 38; --p100: 16 70 56; --p200: 22 99 78; --p-ink: 110 231 183;
+  }
+  html, body, #root { height: 100%; }
+  body { @apply bg-surface font-sans text-ink antialiased; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+  button, [role='button'] { touch-action: manipulation; }
+  :focus-visible { outline: 2px solid #059669; outline-offset: 2px; }
+}
+@layer utilities {
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Rasiidka daabacaadda (thermal 80mm) */
+#print-area { display: none; }
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  body > *:not(#print-area) { display: none !important; }
+  #print-area { display: block; width: 72mm; padding: 4mm; margin: 0; color: #000; background: #fff;
+    font: 12px/1.35 'Courier New', Courier, monospace; white-space: pre; }
+}
+
+/* Dark mode: midabada xaaladda iyo qaybaha */
+.dark .bg-red-50, .dark .hover\:bg-red-50:hover { background-color: rgb(127 29 29 / .25); }
+.dark .bg-red-100 { background-color: rgb(127 29 29 / .4); }
+.dark .bg-amber-50 { background-color: rgb(120 53 15 / .3); }
+.dark .bg-amber-100, .dark .hover\:bg-amber-100:hover { background-color: rgb(120 53 15 / .45); }
+.dark .border-amber-200, .dark .border-amber-300 { border-color: rgb(180 83 9 / .55); }
+.dark .border-red-200 { border-color: rgb(185 28 28 / .55); }
+.dark .ring-amber-200 { --tw-ring-color: rgb(180 83 9 / .55); }
+.dark .text-amber-700, .dark .text-amber-800 { color: #fcd34d; }
+.dark .text-amber-600 { color: #fbbf24; }
+.dark .text-danger { color: #f87171; }
+.dark .text-success { color: #4ade80; }
+.dark .bg-orange-50 { background-color: rgb(249 115 22 / .16); }
+.dark .bg-sky-50 { background-color: rgb(14 165 233 / .16); }
+.dark .bg-pink-50 { background-color: rgb(236 72 153 / .16); }
+.dark .bg-violet-50 { background-color: rgb(139 92 246 / .18); }
+.dark .bg-cyan-50 { background-color: rgb(6 182 212 / .16); }
+.dark .bg-yellow-50 { background-color: rgb(234 179 8 / .16); }
+.dark .bg-rose-50 { background-color: rgb(244 63 94 / .16); }
+.dark .bg-lime-50 { background-color: rgb(132 204 22 / .16); }
+.dark .shadow-soft { box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 4px 16px rgb(0 0 0 / .25); }
+.dark .shadow-pop { box-shadow: 0 20px 50px rgb(0 0 0 / .55); }
+@media print { html, body { background: #fff !important; } }

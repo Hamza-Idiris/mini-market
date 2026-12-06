@@ -1,0 +1,73 @@
+// Xogta tijaabada ah (sample data) - kaliya horumarinta. Waxaa la abuuraa markii ugu horreysay ee server-ku shaqeeyo.
+const P = (id, name, category, emoji, baseUnit, stock, lowStock, units, cost, quick = false) => ({
+  id, name, category, emoji, baseUnit, stock, lowStock, quick, costPrice: cost,
+  sku: 'SKU-' + String(id).toUpperCase(),
+  barcode: '600100' + String(id.replace(/\D/g, '')).padStart(7, '0'),
+  units: units.map(([n, ratio, price, decimal]) => ({ name: n, ratio, price, ...(decimal ? { decimal: true } : {}) })),
+});
+
+export function createSeed(hashPin, salt) {
+  const mk = (id, code, name, role, pin) => { const s = salt(); return { id, code, name, role, active: true, salt: s, pinHash: hashPin(pin, s) }; };
+  return {
+    users: [
+      mk('u-c1', 'C01', 'Axmed Cali Nuur', 'cashier', '1234'),
+      mk('u-c2', 'C02', 'Faadumo Maxamed', 'cashier', '2345'),
+      mk('u-s1', 'S01', 'Maxamuud Xasan', 'supervisor', '9999'),
+    ],
+    settings: {
+      shopName: 'Suuq Baraka',
+      shopAddress: 'Suuqa Bakaaraha, Degmada Howlwadaag, Muqdisho',
+      shopPhone: '+252 61 000 0000',
+      currency: 'USD',
+      defaultOpeningCash: 10000,
+      maxDiscountPct: 10,
+      paymentMethods: [
+        { id: 'cash', label: 'Kaash', kind: 'cash', needsRef: false },
+        { id: 'evc', label: 'EVC Plus', kind: 'mobile', needsRef: true },
+        { id: 'zaad', label: 'ZAAD', kind: 'mobile', needsRef: true },
+        { id: 'sahal', label: 'Sahal', kind: 'mobile', needsRef: true },
+        { id: 'other', label: 'Kale', kind: 'other', needsRef: false },
+      ],
+    },
+    products: [
+      P('p1', 'Biyo 500ml', 'cabitaan', '💧', 'Dhalo', 240, 48, [['Dhalo', 1, 35], ['Kartoon', 24, 600]], 22, true),
+      P('p2', 'Biyo 1.5L', 'cabitaan', '💧', 'Dhalo', 180, 36, [['Dhalo', 1, 70], ['Kartoon', 12, 750]], 45),
+      P('p3', 'Cola 330ml', 'cabitaan', '🥤', 'Dhalo', 300, 48, [['Dhalo', 1, 50], ['Kartoon', 24, 1080]], 32, true),
+      P('p4', 'Casiir Liin 1L', 'cabitaan', '🍋', 'Dhalo', 96, 24, [['Dhalo', 1, 120], ['Kartoon', 12, 1260]], 85),
+      P('p5', 'Caano Dheer 1L', 'cabitaan', '🥛', 'Baakad', 120, 24, [['Baakad', 1, 130], ['Kartoon', 12, 1440]], 98),
+      P('p6', 'Soda Oranji 500ml', 'cabitaan', '🍊', 'Dhalo', 0, 24, [['Dhalo', 1, 60], ['Kartoon', 24, 1300]], 40),
+      P('p7', 'Baasto Spaghetti 500g', 'cuntooyin', '🍝', 'Baakad', 150, 30, [['Baakad', 1, 60], ['Kartoon', 20, 1100]], 42),
+      P('p8', 'Bur Qamadi', 'cuntooyin', '🌾', 'Kiilo', 2500, 300, [['Kiilo', 1, 55, true], ['Jawaan', 25, 1250]], 40),
+      P('p9', 'Yaanyo Qasacad 400g', 'cuntooyin', '🍅', 'Xabbo', 200, 36, [['Xabbo', 1, 80], ['Kartoon', 24, 1700]], 55),
+      P('p10', 'Shaah Caleemo 250g', 'cuntooyin', '🍵', 'Baakad', 64, 12, [['Baakad', 1, 190], ['Kartoon', 12, 2100]], 140, true),
+      P('p11', 'Tuuna 185g', 'cuntooyin', '🐟', 'Xabbo', 110, 24, [['Xabbo', 1, 150], ['Kartoon', 48, 6600]], 105),
+      P('p12', 'Buskud Shukulaato', 'buskud', '🍪', 'Xabbo', 400, 96, [['Xabbo', 1, 25], ['Kartoon', 48, 1080]], 15, true),
+      P('p13', 'Buskud Qamadi', 'buskud', '🍘', 'Baakad', 180, 36, [['Baakad', 1, 40], ['Kartoon', 36, 1320]], 27),
+      P('p14', 'Wafer Fanilla', 'buskud', '🧇', 'Xabbo', 260, 48, [['Xabbo', 1, 30], ['Kartoon', 40, 1100]], 19),
+      P('p15', 'Kuukis Subag', 'buskud', '🥠', 'Baakad', 90, 24, [['Baakad', 1, 75], ['Kartoon', 24, 1650]], 52),
+      P('p16', 'Nacnac Miro', 'macmacaan', '🍬', 'Baakad', 140, 24, [['Baakad', 1, 150], ['Kartoon', 20, 2600]], 100),
+      P('p17', 'Shukulaato Bar', 'macmacaan', '🍫', 'Xabbo', 220, 48, [['Xabbo', 1, 75], ['Kartoon', 24, 1600]], 48),
+      P('p18', 'Cadayasho Gum', 'macmacaan', '🫧', 'Xabbo', 900, 200, [['Xabbo', 1, 10], ['Kartoon', 100, 850]], 5),
+      P('p19', 'Jelly Miro', 'macmacaan', '🍮', 'Baakad', 12, 20, [['Baakad', 1, 110], ['Kartoon', 24, 2300]], 70),
+      P('p20', 'Kabriid (Matches)', 'guri', '🔥', 'Xabbo', 1000, 200, [['Xabbo', 1, 5], ['Baakad', 10, 45], ['Kartoon', 100, 400]], 3),
+      P('p21', 'Bacaha Qashinka', 'guri', '🛍️', 'Baakad', 75, 15, [['Baakad', 1, 120], ['Kartoon', 20, 2200]], 80),
+      P('p22', 'Shumac Iftiin', 'guri', '🕯️', 'Baakad', 60, 12, [['Baakad', 1, 90], ['Kartoon', 24, 1900]], 55),
+      P('p23', 'Saabuun Qubeys', 'nadaafad', '🧼', 'Xabbo', 360, 72, [['Xabbo', 1, 40], ['Kartoon', 72, 2600]], 24, true),
+      P('p24', 'Budada Dharka 1kg', 'nadaafad', '🧺', 'Baakad', 96, 24, [['Baakad', 1, 210], ['Kartoon', 12, 2300]], 150),
+      P('p25', 'Cadayasho Ilkaha', 'nadaafad', '🪥', 'Xabbo', 130, 24, [['Xabbo', 1, 120], ['Kartoon', 48, 5400]], 80),
+      P('p26', 'Saliid Cunto 1L', 'saliid', '🫒', 'Dhalo', 144, 24, [['Dhalo', 1, 260], ['Kartoon', 12, 3000]], 200, true),
+      P('p27', 'Saliid Cunto 5L', 'saliid', '🛢️', 'Dhalo', 40, 8, [['Dhalo', 1, 1250], ['Kartoon', 4, 4800]], 1000),
+      P('p28', 'Subag Dhalaalay 1kg', 'saliid', '🧈', 'Xabbo', 54, 12, [['Xabbo', 1, 520], ['Kartoon', 12, 5800]], 400),
+      P('p29', 'Sonkor Cad', 'sonkor', '🍚', 'Kiilo', 4000, 500, [['Kiilo', 1, 90, true], ['Jawaan', 50, 4200]], 70, true),
+      P('p30', 'Sonkor Bunni', 'sonkor', '🟤', 'Kiilo', 800, 100, [['Kiilo', 1, 110, true], ['Jawaan', 25, 2500]], 85),
+      P('p31', 'Bariis Basmati', 'bariis', '🍚', 'Kiilo', 5000, 500, [['Kiilo', 1, 130, true], ['Jawaan', 25, 3000]], 105, true),
+      P('p32', 'Bariis Cadi', 'bariis', '🍙', 'Kiilo', 7500, 800, [['Kiilo', 1, 85, true], ['Jawaan', 50, 4000]], 65),
+      P('p33', 'Bariis Basmati 5kg', 'bariis', '🌾', 'Baakad', 80, 15, [['Baakad', 1, 650], ['Kartoon', 4, 2500]], 520),
+      P('p34', 'Batariyo AA (4)', 'kale', '🔋', 'Baakad', 70, 12, [['Baakad', 1, 200], ['Kartoon', 12, 2200]], 130),
+      P('p35', 'Warqad Musqul', 'kale', '🧻', 'Baakad', 100, 20, [['Baakad', 1, 250], ['Kartoon', 10, 2300]], 180),
+    ],
+    sessions: [],
+    sales: [],
+    credits: [],
+  };
+}
