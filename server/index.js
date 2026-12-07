@@ -374,11 +374,39 @@ const creditPay = db.transaction((user, b) => {
 });
 app.post('/api/credit-payments', ...sup, h((req, res) => res.status(201).json(creditPay(req.user, req.body || {}))));
 
-// ---------- Sales review ----------
+// ---------- Sales review & report ----------
 app.get('/api/admin/sales', ...sup, h((req, res) => {
-  const lim = Math.min(Number(req.query.limit) || 100, 300);
-  const where = req.query.review === '1' ? 'WHERE needs_review=1 AND reviewed=0' : '';
-  res.json(all(`SELECT * FROM sales ${where} ORDER BY received_at DESC LIMIT ?`, lim).map(saleOf));
+  const lim = Math.min(Number(req.query.limit) || 500, 2000);
+  const conds = [];
+  const params = [];
+  if (req.query.review === '1') {
+    conds.push('needs_review=1 AND reviewed=0');
+  } else if (req.query.review === 'reviewed') {
+    conds.push('needs_review=1 AND reviewed=1');
+  }
+  if (req.query.from) {
+    const t = Number(req.query.from) || Date.parse(`${req.query.from}T00:00:00`);
+    if (Number.isFinite(t)) { conds.push('received_at >= ?'); params.push(t); }
+  }
+  if (req.query.to) {
+    const t = Number(req.query.to) || Date.parse(`${req.query.to}T23:59:59.999`);
+    if (Number.isFinite(t)) { conds.push('received_at <= ?'); params.push(t); }
+  }
+  if (req.query.cashierId) {
+    conds.push('cashier_id = ?');
+    params.push(String(req.query.cashierId));
+  }
+  if (req.query.methodId) {
+    conds.push('method_id = ?');
+    params.push(String(req.query.methodId));
+  }
+  if (req.query.q) {
+    const q = `%${String(req.query.q).trim()}%`;
+    conds.push('(receipt_no LIKE ? OR cashier_name LIKE ? OR customer_name LIKE ? OR reference LIKE ?)');
+    params.push(q, q, q, q);
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  res.json(all(`SELECT * FROM sales ${where} ORDER BY received_at DESC LIMIT ?`, ...params, lim).map(saleOf));
 }));
 app.post('/api/admin/sales/:id/review', ...sup, h((req, res) => {
   if (!get('SELECT id FROM sales WHERE id=?', req.params.id)) throw E(404, 'Iib lama helin.', 'NOT_FOUND');

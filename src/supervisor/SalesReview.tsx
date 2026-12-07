@@ -1,5 +1,8 @@
-import { useState } from 'react';
-import { AlertTriangle, Receipt } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle, BarChart3, Calendar, Download, FileSpreadsheet,
+  Filter, Printer, Receipt, RotateCcw, Search,
+} from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
@@ -7,38 +10,373 @@ import { call, errMsg } from '@/lib/api';
 import { usePOS } from '@/state/pos';
 import { downloadPdf, receiptLines } from '@/lib/receipt';
 import { usePrint } from '@/lib/usePrint';
-import { Download, Printer } from 'lucide-react';
 import type { Sale } from '@/lib/types';
 import { cn, fmt, fmtDate, fmtTime } from '@/lib/utils';
 import { Badge, Card, Empty, ErrorBox, Spinner, useLoad } from './common';
 
 type S = Sale & { reviewReasons?: string[]; reviewed?: boolean; customerName?: string };
+type UserRow = { id: string; name: string; role: string; active: boolean };
+type Preset = 'today' | 'yesterday' | '7d' | 'month' | 'all' | 'custom';
+
+function localDateStr(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function presetRange(p: Preset): { from: string; to: string } {
+  const now = new Date();
+  const today = localDateStr(now);
+  if (p === 'today') return { from: today, to: today };
+  if (p === 'yesterday') {
+    const y = new Date(now);
+    y.setDate(y.getDate() - 1);
+    const ys = localDateStr(y);
+    return { from: ys, to: ys };
+  }
+  if (p === '7d') {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 6);
+    return { from: localDateStr(d), to: today };
+  }
+  if (p === 'month') {
+    const d = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { from: localDateStr(d), to: today };
+  }
+  return { from: '', to: '' };
+}
 
 export function SalesReview({ onChanged }: { onChanged: () => void }) {
   const { settings } = usePOS();
   const toast = useToast();
   const print = usePrint();
-  const { data, error, loading, reload } = useLoad<S[]>('/admin/sales?limit=150', 20_000);
-  const [only, setOnly] = useState(false);
+
+  const [preset, setPreset] = useState<Preset>('today');
+  const [from, setFrom] = useState(() => presetRange('today').from);
+  const [to, setTo] = useState(() => presetRange('today').to);
+  const [cashierId, setCashierId] = useState('');
+  const [methodId, setMethodId] = useState('');
+  const [review, setReview] = useState<'all' | '1' | 'reviewed'>('all');
+  const [q, setQ] = useState('');
+  const [view, setView] = useState<'list' | 'summary'>('list');
   const [sel, setSel] = useState<S | null>(null);
-  if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
-  if (loading || !data) return <Spinner />;
-  const rows = only ? data.filter((s) => s.needsReview && !s.reviewed) : data;
-  const mark = async (s: S) => { try { await call(`/admin/sales/${s.id}/review`, 'POST'); toast('Iibka waa la calaamadeeyay.', 'success'); setSel(null); void reload(); onChanged(); } catch (e) { toast(errMsg(e), 'error'); } };
+
+  const queryUrl = useMemo(() => {
+    const sp = new URLSearchParams({ limit: '1500' });
+    if (from) sp.set('from', from);
+    if (to) sp.set('to', to);
+    if (cashierId) sp.set('cashierId', cashierId);
+    if (methodId) sp.set('methodId', methodId);
+    if (review !== 'all') sp.set('review', review);
+    if (q.trim()) sp.set('q', q.trim());
+    return `/admin/sales?${sp.toString()}`;
+  }, [from, to, cashierId, methodId, review, q]);
+
+  const { data, error, loading, reload } = useLoad<S[]>(queryUrl, 20_000);
+  const users = useLoad<UserRow[]>('/admin/users');
+
+  const applyPreset = (p: Preset) => {
+    setPreset(p);
+    if (p !== 'custom') {
+      const r = presetRange(p);
+      setFrom(r.from);
+      setTo(r.to);
+    }
+  };
+
+  const resetFilters = () => {
+    applyPreset('today');
+    setCashierId('');
+    setMethodId('');
+    setReview('all');
+    setQ('');
+  };
+
+  const rows = useMemo(() => {
+    const list = data ?? [];
+    const fromMs = from ? Date.parse(`${from}T00:00:00`) : 0;
+    const toMs = to ? Date.parse(`${to}T23:59:59.999`) : 0;
+    const ql = q.trim().toLowerCase();
+    return list.filter((s) => {
+      if (fromMs && s.createdAt < fromMs) return false;
+      if (toMs && s.createdAt > toMs) return false;
+      if (cashierId && s.cashierId !== cashierId) return false;
+      if (methodId && s.method !== methodId) return false;
+      if (review === '1' && !(s.needsReview && !s.reviewed)) return false;
+      if (review === 'reviewed' && !(s.needsReview && s.reviewed)) return false;
+      if (ql) {
+        const hay = `${s.receiptNo} ${s.cashierName} ${s.customerName || ''} ${s.reference || ''} ${s.methodLabel}`.toLowerCase();
+        if (!hay.includes(ql)) return false;
+      }
+      return true;
+    });
+  }, [data, from, to, cashierId, methodId, review, q]);
+
+  const stats = useMemo(() => {
+    let total = 0;
+    let discount = 0;
+    let itemsCount = 0;
+    let cashTotal = 0;
+    let nonCashTotal = 0;
+    const byMethod = new Map<string, { label: string; count: number; total: number }>();
+    const byCashier = new Map<string, { name: string; count: number; total: number }>();
+    const byProduct = new Map<string, { name: string; qty: number; total: number }>();
+
+    for (const s of rows) {
+      total += s.total;
+      discount += s.discount || 0;
+      if (s.method === 'cash') cashTotal += s.total;
+      else nonCashTotal += s.total;
+
+      const m = byMethod.get(s.method) ?? { label: s.methodLabel, count: 0, total: 0 };
+      m.count += 1;
+      m.total += s.total;
+      byMethod.set(s.method, m);
+
+      const c = byCashier.get(s.cashierId) ?? { name: s.cashierName, count: 0, total: 0 };
+      c.count += 1;
+      c.total += s.total;
+      byCashier.set(s.cashierId, c);
+
+      for (const it of s.items) {
+        itemsCount += it.qty;
+        const p = byProduct.get(it.productId) ?? { name: it.name, qty: 0, total: 0 };
+        p.qty += it.qty;
+        p.total += it.subtotal;
+        byProduct.set(it.productId, p);
+      }
+    }
+
+    return {
+      count: rows.length,
+      total,
+      avg: rows.length ? Math.round(total / rows.length) : 0,
+      discount,
+      itemsCount,
+      cashTotal,
+      nonCashTotal,
+      methods: [...byMethod.values()].sort((a, b) => b.total - a.total),
+      cashiers: [...byCashier.values()].sort((a, b) => b.total - a.total),
+      topProducts: [...byProduct.values()].sort((a, b) => b.total - a.total).slice(0, 15),
+    };
+  }, [rows]);
+
+  const exportCsv = () => {
+    if (!rows.length) return;
+    const esc = (v: string | number | undefined) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['Rasiid', 'Taariikh', 'Waqti', 'Kaashiye', 'Habka', 'Tixraac', 'Macmiil', 'Alaab', 'Qiimo-dhimis', 'Wadarta', 'Xaaladda'];
+    const lines = rows.map((s) => [
+      s.receiptNo,
+      fmtDate(s.createdAt),
+      fmtTime(s.createdAt),
+      s.cashierName,
+      s.methodLabel,
+      s.reference || '',
+      s.customerName || '',
+      s.items.reduce((a, b) => a + b.qty, 0),
+      (s.discount / 100).toFixed(2),
+      (s.total / 100).toFixed(2),
+      s.needsReview ? (s.reviewed ? 'La eegay' : 'Dib u eeg') : 'Caadi',
+    ].map(esc).join(','));
+    const csv = '\uFEFF' + [header.map(esc).join(','), ...lines].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `warbixinta-iibka-${from || 'all'}-${to || 'all'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const mark = async (s: S) => {
+    try {
+      await call(`/admin/sales/${s.id}/review`, 'POST');
+      toast('Iibka waa la calaamadeeyay.', 'success');
+      setSel(null);
+      void reload();
+      onChanged();
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  };
+
+  const presets: { id: Preset; label: string }[] = [
+    { id: 'today', label: 'Maanta' },
+    { id: 'yesterday', label: 'Shalay' },
+    { id: '7d', label: '7 Maalmood' },
+    { id: 'month', label: 'Bishan' },
+    { id: 'all', label: 'Dhammaan' },
+  ];
+
   return (
     <div className="space-y-4">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h1 className="text-xl font-bold">Iibab</h1><p className="text-sm text-muted">Iibabkii ugu dambeeyay. Kuwa qiimo ama kayd ku kala duwan waa la calaamadeeyaa.</p></div>
-        <div className="flex gap-2"><Button variant={only ? 'outline' : 'default'} size="sm" onClick={() => setOnly(false)}>Dhammaan</Button><Button variant={only ? 'default' : 'outline'} size="sm" onClick={() => setOnly(true)}>Dib-u-eegis</Button></div>
+        <div>
+          <h1 className="text-xl font-bold">Warbixinta Iibabka</h1>
+          <p className="text-sm text-muted">Shaandhee taariikh, kaashiye, habka lacag-bixinta, oo arag wadarta iyo faahfaahinta.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant={view === 'list' ? 'default' : 'outline'} size="sm" onClick={() => setView('list')}>
+            <Receipt className="h-4 w-4" />Liiska ({stats.count})
+          </Button>
+          <Button variant={view === 'summary' ? 'default' : 'outline'} size="sm" onClick={() => setView('summary')}>
+            <BarChart3 className="h-4 w-4" />Soo-koobid
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!rows.length}>
+            <FileSpreadsheet className="h-4 w-4" />Soo deji CSV
+          </Button>
+        </div>
       </div>
-      <Card>{rows.length === 0 ? <Empty icon={Receipt} title={only ? 'Dib-u-eegis looma baahna' : 'Weli iib ma jiro'} /> : (
-        <ul className="divide-y divide-line">{rows.map((s) => (
-          <li key={s.id}><button onClick={() => setSel(s)} className="flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50">
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{s.receiptNo}</p>
-              <p className="text-xs text-muted">{fmtDate(s.createdAt)} {fmtTime(s.createdAt)} - {s.cashierName} - {s.methodLabel}{s.customerName ? ` - ${s.customerName}` : ''}</p></div>
-            {s.needsReview && <Badge tone={s.reviewed ? 'slate' : 'amber'}>{s.reviewed ? 'La eegay' : 'Dib u eeg'}</Badge>}
-            <span className="font-bold tabular-nums">{fmt(s.total)}</span></button></li>
-        ))}</ul>)}</Card>
+
+      {/* Filters */}
+      <Card className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-muted"><Calendar className="h-3.5 w-3.5" />Muddada:</span>
+          {presets.map((p) => (
+            <Button key={p.id} variant={preset === p.id ? 'default' : 'outline'} size="sm" onClick={() => applyPreset(p.id)}>
+              {p.label}
+            </Button>
+          ))}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPreset('custom'); }}
+              aria-label="Laga bilaabo" className="h-9 rounded-xl border border-line bg-card px-2.5 text-xs font-medium" />
+            <span className="text-xs text-muted">-</span>
+            <input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPreset('custom'); }}
+              aria-label="Ilaa" className="h-9 rounded-xl border border-line bg-card px-2.5 text-xs font-medium" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="relative lg:col-span-2">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Raadi rasiid, kaashiye, macmiil, tixraac..."
+              className="h-10 w-full rounded-xl border border-line bg-card pl-9 pr-3 text-sm focus:border-primary focus:outline-none" />
+          </div>
+          <select value={cashierId} onChange={(e) => setCashierId(e.target.value)} aria-label="Kaashiyaha"
+            className="h-10 rounded-xl border border-line bg-card px-3 text-sm font-medium">
+            <option value="">Kaashiye: Dhammaan</option>
+            {(users.data ?? []).map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+          <select value={methodId} onChange={(e) => setMethodId(e.target.value)} aria-label="Habka lacag-bixinta"
+            className="h-10 rounded-xl border border-line bg-card px-3 text-sm font-medium">
+            <option value="">Lacag-bixin: Dhammaan</option>
+            {settings.paymentMethods.map((m) => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+            <option value="credit">Amaah</option>
+          </select>
+          <div className="flex gap-2">
+            <select value={review} onChange={(e) => setReview(e.target.value as 'all' | '1' | 'reviewed')} aria-label="Xaaladda"
+              className="h-10 flex-1 rounded-xl border border-line bg-card px-3 text-sm font-medium">
+              <option value="all">Xaalad: Dhammaan</option>
+              <option value="1">Dib-u-eegis u baahan</option>
+              <option value="reviewed">La eegay</option>
+            </select>
+            <Button variant="outline" size="sm" className="h-10 px-3" onClick={resetFilters} title="Nadiifi shaandhada">
+              <RotateCcw className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* KPI Totals */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="p-5">
+          <p className="text-sm font-semibold text-muted">Wadarta Iibka</p>
+          <p className="mt-2 text-3xl font-extrabold tabular-nums text-primary-ink">{fmt(stats.total)}</p>
+          <p className="mt-1 text-sm text-muted">{stats.count} iib</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-sm font-semibold text-muted">Celceliska Iibka</p>
+          <p className="mt-2 text-3xl font-extrabold tabular-nums">{fmt(stats.avg)}</p>
+          <p className="mt-1 text-sm text-muted">{stats.itemsCount} shay la iibiyay</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-sm font-semibold text-muted">Kaash vs Kale</p>
+          <p className="mt-2 text-2xl font-extrabold tabular-nums">{fmt(stats.cashTotal)}</p>
+          <p className="mt-1 text-sm text-muted">Mobile/Amaah: {fmt(stats.nonCashTotal)}</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-sm font-semibold text-muted">Qiimo-dhimis</p>
+          <p className="mt-2 text-3xl font-extrabold tabular-nums">{fmt(stats.discount)}</p>
+          <p className="mt-1 text-sm text-muted">Wadarta la dhimay</p>
+        </Card>
+      </div>
+
+      {error && !data ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <Spinner /> : view === 'summary' ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card className="p-4">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold"><Filter className="h-4 w-4 text-primary" />Habka Lacag-bixinta</h2>
+            {stats.methods.length === 0 ? <p className="text-sm text-muted">Xog ma jirto.</p> : (
+              <ul className="divide-y divide-line">
+                {stats.methods.map((m) => (
+                  <li key={m.label} className="flex items-center justify-between py-2.5 text-sm">
+                    <div><p className="font-semibold">{m.label}</p><p className="text-xs text-muted">{m.count} iib</p></div>
+                    <span className="font-bold tabular-nums">{fmt(m.total)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="p-4">
+            <h2 className="mb-3 text-sm font-bold">Iibka Kaashiyeyaasha</h2>
+            {stats.cashiers.length === 0 ? <p className="text-sm text-muted">Xog ma jirto.</p> : (
+              <ul className="divide-y divide-line">
+                {stats.cashiers.map((c) => (
+                  <li key={c.name} className="flex items-center justify-between py-2.5 text-sm">
+                    <div><p className="font-semibold">{c.name}</p><p className="text-xs text-muted">{c.count} iib</p></div>
+                    <span className="font-bold tabular-nums">{fmt(c.total)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="p-4 lg:col-span-2">
+            <h2 className="mb-3 text-sm font-bold">Badeecooyinka Ugu Iibka Badan (Top 15)</h2>
+            {stats.topProducts.length === 0 ? <p className="text-sm text-muted">Xog ma jirto.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead><tr className="border-b border-line text-xs text-muted"><th className="pb-2">Badeeco</th><th className="pb-2 text-right">Tirada</th><th className="pb-2 text-right">Wadarta</th></tr></thead>
+                  <tbody className="divide-y divide-line">
+                    {stats.topProducts.map((p) => (
+                      <tr key={p.name}><td className="py-2 font-medium">{p.name}</td><td className="py-2 text-right tabular-nums">{p.qty}</td><td className="py-2 text-right font-bold tabular-nums">{fmt(p.total)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      ) : (
+        <Card>
+          {rows.length === 0 ? <Empty icon={Receipt} title="Iib lama helin" text="Beddel shaandhada ama taariikhda si aad u aragto iibab kale." /> : (
+            <ul className="divide-y divide-line">
+              {rows.map((s) => (
+                <li key={s.id}>
+                  <button onClick={() => setSel(s)} className="flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{s.receiptNo}</p>
+                      <p className="text-xs text-muted">
+                        {fmtDate(s.createdAt)} {fmtTime(s.createdAt)} · {s.cashierName} · {s.methodLabel}
+                        {s.reference ? ` · ${s.reference}` : ''}{s.customerName ? ` · ${s.customerName}` : ''}
+                      </p>
+                    </div>
+                    {s.needsReview && <Badge tone={s.reviewed ? 'slate' : 'amber'}>{s.reviewed ? 'La eegay' : 'Dib u eeg'}</Badge>}
+                    <span className="font-bold tabular-nums">{fmt(s.total)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
       <Dialog open={!!sel} onOpenChange={(o) => !o && setSel(null)}>
         <DialogContent title="Faahfaahinta iibka" description={sel?.receiptNo} size="sm" fullOnMobile>
           {sel && (<>
@@ -46,7 +384,9 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
               {sel.needsReview && !!sel.reviewReasons?.length && (
                 <div className={cn('rounded-xl border p-3 text-sm', sel.reviewed ? 'border-line bg-card text-muted' : 'border-amber-200 bg-amber-50 text-amber-800')}>
                   <p className="mb-1 flex items-center gap-1.5 font-semibold"><AlertTriangle className="h-4 w-4" />Sababaha dib-u-eegista</p>
-                  <ul className="list-disc space-y-0.5 pl-5">{sel.reviewReasons.map((r, i) => <li key={i}>{r}</li>)}</ul></div>)}
+                  <ul className="list-disc space-y-0.5 pl-5">{sel.reviewReasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                </div>
+              )}
               <pre className="mx-auto w-fit max-w-full overflow-x-auto rounded-lg bg-[#ffffff] p-4 font-mono text-[11px] leading-snug text-[#0f172a] shadow-soft sm:text-xs">{receiptLines(sel, settings).join('\n')}</pre>
             </div>
             <div className="grid grid-cols-2 gap-3 border-t border-line p-4">
