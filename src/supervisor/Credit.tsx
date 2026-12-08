@@ -50,7 +50,7 @@ export function Credit({ onChanged }: { onChanged: () => void }) {
 }
 
 function Detail({ c, onBack, onChanged }: { c: Customer; onBack: () => void; onChanged: () => void }) {
-  const led = useLoad<Ledger[]>(`/customers/${c.id}/ledger`);
+  const led = useLoad<(Ledger & { sale?: Sale })[]>(`/customers/${c.id}/ledger`);
   const { settings, auth } = usePOS();
   const [slip, setSlip] = useState<Slip | null>(null);
   const [saleOpen, setSaleOpen] = useState(false);
@@ -70,11 +70,34 @@ function Detail({ c, onBack, onChanged }: { c: Customer; onBack: () => void; onC
       </div>
       <h3 className="mb-1 mt-5 text-sm font-bold">Taariikhda</h3>
       {led.loading ? <Spinner /> : led.error ? <ErrorBox message={led.error} onRetry={led.reload} /> : !led.data?.length ? <p className="py-8 text-center text-sm text-muted">Wax dhaqdhaqaaq ah ma jiro.</p> : (
-        <ul className="divide-y divide-line">{led.data.map((l) => (
-          <li key={l.id} className="flex items-center justify-between gap-3 py-3">
-            <div className="min-w-0"><p className="text-sm font-semibold">{l.type === 'payment' ? 'Bixin deyn' : 'Amaah'} {l.note && <span className="font-normal text-muted">- {l.note}</span>}</p><p className="text-xs text-muted">{fmtDate(l.at)} {fmtTime(l.at)} - Haraaga {fmt(l.balanceAfter)}</p></div>
-            <Badge tone={l.amount < 0 ? 'green' : 'amber'}>{l.amount < 0 ? '-' : '+'}{fmt(Math.abs(l.amount))}</Badge></li>
-        ))}</ul>)}
+        <ul className="divide-y divide-line">{led.data.map((l) => {
+          const itemsPreview = l.sale?.items?.length
+            ? l.sale.items.map((it) => `${it.name} ×${it.qty}`).join(', ')
+            : '';
+          const openSale = () => {
+            if (!l.sale) return;
+            setSlip({ lines: receiptLines(l.sale, settings), title: 'Faahfaahinta amaahda', subtitle: `Rasiid ${l.sale.receiptNo}`, pdfName: `amaah-${l.sale.receiptNo}.pdf`, ref: l.sale.receiptNo });
+          };
+          return (
+            <li key={l.id}>
+              {l.sale ? (
+                <button type="button" onClick={openSale} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-left transition hover:bg-slate-50">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{l.type === 'payment' ? 'Bixin deyn' : 'Amaah'} {l.note && <span className="font-normal text-muted">- {l.note}</span>}</p>
+                    {itemsPreview && <p className="truncate text-xs font-medium text-primary-ink">{itemsPreview}</p>}
+                    <p className="text-xs text-muted">{fmtDate(l.at)} {fmtTime(l.at)} - Haraaga {fmt(l.balanceAfter)}</p>
+                  </div>
+                  <Badge tone={l.amount < 0 ? 'green' : 'amber'}>{l.amount < 0 ? '-' : '+'}{fmt(Math.abs(l.amount))}</Badge>
+                </button>
+              ) : (
+                <div className="flex items-center justify-between gap-3 px-2 py-3">
+                  <div className="min-w-0"><p className="text-sm font-semibold">{l.type === 'payment' ? 'Bixin deyn' : 'Amaah'} {l.note && <span className="font-normal text-muted">- {l.note}</span>}</p><p className="text-xs text-muted">{fmtDate(l.at)} {fmtTime(l.at)} - Haraaga {fmt(l.balanceAfter)}</p></div>
+                  <Badge tone={l.amount < 0 ? 'green' : 'amber'}>{l.amount < 0 ? '-' : '+'}{fmt(Math.abs(l.amount))}</Badge>
+                </div>
+              )}
+            </li>
+          );
+        })}</ul>)}
       <CreditSale open={saleOpen} c={c} onClose={() => setSaleOpen(false)} onDone={(sale) => {
         setSaleOpen(false); refresh();
         setSlip({ lines: receiptLines(sale, settings), title: 'Rasiidka amaahda', subtitle: `Rasiid ${sale.receiptNo}`, pdfName: `amaah-${sale.receiptNo}.pdf`, ref: sale.receiptNo });

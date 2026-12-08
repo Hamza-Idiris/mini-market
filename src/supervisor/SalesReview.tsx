@@ -159,6 +159,7 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
       methods: [...byMethod.values()].sort((a, b) => b.total - a.total),
       cashiers: [...byCashier.values()].sort((a, b) => b.total - a.total),
       topProducts: [...byProduct.values()].sort((a, b) => b.total - a.total).slice(0, 15),
+      topByQty: [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 15),
     };
   }, [rows]);
 
@@ -307,6 +308,57 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
         </Card>
       </div>
 
+      {/* Payment Method Breakdown Cards */}
+      <div>
+        <h2 className="mb-2 text-sm font-bold text-muted">Lacagaha Soo Galay (Habka Lacag-bixinta)</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[...settings.paymentMethods, { id: 'credit', label: 'Amaah' }].map((pm) => {
+            const found = stats.methods.find((m) => m.label === pm.label);
+            return (
+              <Card key={pm.id} className="p-4">
+                <p className="text-xs font-semibold text-muted">{pm.label}</p>
+                <p className="mt-1 text-xl font-extrabold tabular-nums">{fmt(found?.total ?? 0)}</p>
+                <p className="mt-0.5 text-xs text-muted">{found?.count ?? 0} iib</p>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Highlights: Top Product by Revenue, Top Product by Qty, Top Cashier, Top Method */}
+      {rows.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Card className="p-4">
+            <p className="text-xs font-semibold text-muted">Badeecada Ugu Lacagta Badan</p>
+            <p className="mt-1 truncate text-base font-bold">{stats.topProducts[0]?.name ?? '-'}</p>
+            <p className="mt-0.5 text-sm font-extrabold tabular-nums text-primary-ink">
+              {stats.topProducts[0] ? `${fmt(stats.topProducts[0].total)} · ${stats.topProducts[0].qty} xabbo` : '-'}
+            </p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs font-semibold text-muted">Badeecada Ugu Tirada Badan</p>
+            <p className="mt-1 truncate text-base font-bold">{stats.topByQty[0]?.name ?? '-'}</p>
+            <p className="mt-0.5 text-sm font-extrabold tabular-nums text-primary-ink">
+              {stats.topByQty[0] ? `${stats.topByQty[0].qty} xabbo · ${fmt(stats.topByQty[0].total)}` : '-'}
+            </p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs font-semibold text-muted">Kaashiyaha Ugu Iibka Badan</p>
+            <p className="mt-1 truncate text-base font-bold">{stats.cashiers[0]?.name ?? '-'}</p>
+            <p className="mt-0.5 text-sm font-extrabold tabular-nums">
+              {stats.cashiers[0] ? `${fmt(stats.cashiers[0].total)} · ${stats.cashiers[0].count} iib` : '-'}
+            </p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs font-semibold text-muted">Habka Ugu Badan</p>
+            <p className="mt-1 truncate text-base font-bold">{stats.methods[0]?.label ?? '-'}</p>
+            <p className="mt-0.5 text-sm font-extrabold tabular-nums">
+              {stats.methods[0] ? `${fmt(stats.methods[0].total)} · ${stats.methods[0].count} iib` : '-'}
+            </p>
+          </Card>
+        </div>
+      )}
+
       {error && !data ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <Spinner /> : view === 'summary' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="p-4">
@@ -337,8 +389,8 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
             )}
           </Card>
 
-          <Card className="p-4 lg:col-span-2">
-            <h2 className="mb-3 text-sm font-bold">Badeecooyinka Ugu Iibka Badan (Top 15)</h2>
+          <Card className="p-4">
+            <h2 className="mb-3 text-sm font-bold">Badeecooyinka Lacagta Ugu Badan Soo Geliyay (Top 15)</h2>
             {stats.topProducts.length === 0 ? <p className="text-sm text-muted">Xog ma jirto.</p> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -346,6 +398,22 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
                   <tbody className="divide-y divide-line">
                     {stats.topProducts.map((p) => (
                       <tr key={p.name}><td className="py-2 font-medium">{p.name}</td><td className="py-2 text-right tabular-nums">{p.qty}</td><td className="py-2 text-right font-bold tabular-nums">{fmt(p.total)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card className="p-4">
+            <h2 className="mb-3 text-sm font-bold">Badeecooyinka Tirada Ugu Badan La Iibiyay (Top 15)</h2>
+            {stats.topByQty.length === 0 ? <p className="text-sm text-muted">Xog ma jirto.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead><tr className="border-b border-line text-xs text-muted"><th className="pb-2">Badeeco</th><th className="pb-2 text-right">Tirada</th><th className="pb-2 text-right">Wadarta</th></tr></thead>
+                  <tbody className="divide-y divide-line">
+                    {stats.topByQty.map((p) => (
+                      <tr key={p.name}><td className="py-2 font-medium">{p.name}</td><td className="py-2 text-right font-bold tabular-nums">{p.qty}</td><td className="py-2 text-right tabular-nums">{fmt(p.total)}</td></tr>
                     ))}
                   </tbody>
                 </table>

@@ -1,10 +1,22 @@
 import { AlertTriangle, ChevronRight, Users } from 'lucide-react';
+import { usePOS } from '@/state/pos';
 import { Card, ErrorBox, Spinner, Stat, type Summary, Empty } from './common';
 import { fmt, fmtQty } from '@/lib/utils';
 
 export function Dashboard({ summary: s, loading, error, onRetry, go }: { summary: Summary | null; loading: boolean; error: string; onRetry: () => void; go: (t: string) => void }) {
+  const { settings } = usePOS();
   if (error && !s) return <ErrorBox message={error} onRetry={onRetry} />;
   if (loading || !s) return <Spinner />;
+  const methodMap = new Map((s.byMethod ?? []).map((m) => [m.id, m]));
+  const methodCards = [
+    ...settings.paymentMethods.map((m) => ({
+      id: m.id,
+      label: m.label,
+      total: methodMap.get(m.id)?.total ?? 0,
+      count: methodMap.get(m.id)?.count ?? 0,
+    })),
+    { id: 'credit', label: 'Amaah', total: methodMap.get('credit')?.total ?? s.credit, count: methodMap.get('credit')?.count ?? 0 },
+  ];
   return (
     <div className="space-y-5">
       <div><h1 className="text-xl font-bold">Guudmar</h1><p className="text-sm text-muted">Xaaladda dukaanka maanta. Xogta waa la cusboonaysiiyaa 15 ilbiriqsi kasta.</p></div>
@@ -25,6 +37,15 @@ export function Dashboard({ summary: s, loading, error, onRetry, go }: { summary
         <Stat label="Deynta la sugayo" value={fmt(s.receivables)} tone={s.receivables > 0 ? 'warn' : undefined} />
         <Stat label="Shiftiyo furan" value={String(s.openSessions)} />
         <Stat label="Dib-u-eegis" value={String(s.needsReview)} tone={s.needsReview > 0 ? 'bad' : undefined} />
+      </div>
+
+      <div>
+        <h2 className="mb-2 text-sm font-bold text-muted">Lacagaha Maanta Soo Galay (Habka Lacag-bixinta)</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {methodCards.map((m) => (
+            <Stat key={m.id} label={m.label} value={fmt(m.total)} hint={`${m.count} iib`} />
+          ))}
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

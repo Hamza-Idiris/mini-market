@@ -219,6 +219,7 @@ app.get('/api/admin/summary', ...sup, h((_req, res) => {
     openSessions: get(`SELECT COUNT(*) v FROM sessions WHERE status='open'`).v, closingRequests: get(`SELECT COUNT(*) v FROM sessions WHERE status='closing_requested'`).v,
     needsReview: get('SELECT COUNT(*) v FROM sales WHERE needs_review=1 AND reviewed=0').v,
     byCashier: all(`SELECT cashier_id id, cashier_name name, COUNT(*) count, SUM(total) total FROM sales WHERE received_at>=? AND method!='credit' GROUP BY cashier_id`, t0),
+    byMethod: all(`SELECT method id, method_label label, COUNT(*) count, SUM(total) total FROM sales WHERE received_at>=? GROUP BY method ORDER BY total DESC`, t0),
     lowStock: all(`SELECT id, name, stock, low_stock lowStock, base_unit baseUnit FROM products WHERE active=1 AND stock<=low_stock ORDER BY stock LIMIT 20`),
   });
 }));
@@ -332,7 +333,9 @@ app.put('/api/customers/:id', ...sup, h((req, res) => {
 }));
 app.get('/api/customers/:id/ledger', ...sup, h((req, res) =>
   res.json(all('SELECT * FROM ledger WHERE customer_id=? ORDER BY at DESC LIMIT 200', req.params.id).map((l) => ({
-    id: l.id, at: l.at, type: l.type, amount: l.amount, balanceAfter: l.balance_after, note: l.note ?? undefined, method: l.method ?? undefined })))));
+    id: l.id, at: l.at, type: l.type, amount: l.amount, balanceAfter: l.balance_after,
+    note: l.note ?? undefined, method: l.method ?? undefined,
+    saleId: l.sale_id ?? undefined, sale: l.sale_id ? saleById(l.sale_id) : undefined })))));
 
 const creditSale = db.transaction((user, b) => {
   const id = typeof b.id === 'string' && b.id.length >= 8 && b.id.length <= 64 ? b.id : crypto.randomUUID();

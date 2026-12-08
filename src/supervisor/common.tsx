@@ -31,6 +31,7 @@ export interface Summary {
   revenue: number; profit: number; count: number; cash: number; mobile: number; credit: number; receivables: number;
   openSessions: number; closingRequests: number; needsReview: number;
   byCashier: { id: string; name: string; count: number; total: number }[];
+  byMethod?: { id: string; label: string; count: number; total: number }[];
   lowStock: { id: string; name: string; stock: number; lowStock: number; baseUnit: string }[];
 }
 
