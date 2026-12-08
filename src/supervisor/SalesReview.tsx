@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertTriangle, BarChart3, Calendar, Download, FileSpreadsheet,
-  Filter, Printer, Receipt, RotateCcw, Search,
+  AlertTriangle, BarChart3, Calendar, Clock, Download, FileSpreadsheet,
+  Filter, Package, Printer, Receipt, RotateCcw, Search,
 } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -59,7 +59,13 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
   const [methodId, setMethodId] = useState('');
   const [review, setReview] = useState<'all' | '1' | 'reviewed'>('all');
   const [q, setQ] = useState('');
-  const [view, setView] = useState<'list' | 'summary'>('list');
+  const [prodPick, setProdPick] = useState('__top_rev__');
+  const [qtyPick, setQtyPick] = useState('__top_qty__');
+  const [cashierPick, setCashierPick] = useState('__top__');
+  const [methodPick, setMethodPick] = useState('__top__');
+  const [prodQ, setProdQ] = useState('');
+  const [prodSort, setProdSort] = useState<'rev_desc' | 'rev_asc' | 'qty_desc' | 'qty_asc'>('rev_desc');
+  const [view, setView] = useState<'list' | 'summary' | 'products'>('list');
   const [sel, setSel] = useState<S | null>(null);
 
   const queryUrl = useMemo(() => {
@@ -120,8 +126,9 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
     let cashTotal = 0;
     let nonCashTotal = 0;
     const byMethod = new Map<string, { label: string; count: number; total: number }>();
-    const byCashier = new Map<string, { name: string; count: number; total: number }>();
+    const byCashier = new Map<string, { id: string; name: string; count: number; total: number; items: number }>();
     const byProduct = new Map<string, { name: string; qty: number; total: number }>();
+    const byHour = new Map<number, { hour: number; count: number; total: number }>();
 
     for (const s of rows) {
       total += s.total;
@@ -134,17 +141,38 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
       m.total += s.total;
       byMethod.set(s.method, m);
 
-      const c = byCashier.get(s.cashierId) ?? { name: s.cashierName, count: 0, total: 0 };
+      const c = byCashier.get(s.cashierId) ?? { id: s.cashierId, name: s.cashierName, count: 0, total: 0, items: 0 };
       c.count += 1;
       c.total += s.total;
       byCashier.set(s.cashierId, c);
 
+      const hr = new Date(s.createdAt).getHours();
+      const h = byHour.get(hr) ?? { hour: hr, count: 0, total: 0 };
+      h.count += 1;
+      h.total += s.total;
+      byHour.set(hr, h);
+
       for (const it of s.items) {
         itemsCount += it.qty;
+        c.items += it.qty;
         const p = byProduct.get(it.productId) ?? { name: it.name, qty: 0, total: 0 };
         p.qty += it.qty;
         p.total += it.subtotal;
         byProduct.set(it.productId, p);
+      }
+    }
+
+    const allProducts = [...byProduct.values()];
+    const topProducts = [...allProducts].sort((a, b) => b.total - a.total).slice(0, 15);
+    const topByQty = [...allProducts].sort((a, b) => b.qty - a.qty).slice(0, 15);
+    const lowestProduct = [...allProducts].sort((a, b) => a.total - b.total)[0];
+
+    const allCashiers = [...byCashier.values()];
+    if (!cashierId && users.data) {
+      for (const u of users.data) {
+        if (u.active && !byCashier.has(u.id)) {
+          allCashiers.push({ id: u.id, name: u.name, count: 0, total: 0, items: 0 });
+        }
       }
     }
 
@@ -157,11 +185,14 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
       cashTotal,
       nonCashTotal,
       methods: [...byMethod.values()].sort((a, b) => b.total - a.total),
-      cashiers: [...byCashier.values()].sort((a, b) => b.total - a.total),
-      topProducts: [...byProduct.values()].sort((a, b) => b.total - a.total).slice(0, 15),
-      topByQty: [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 15),
+      cashiers: allCashiers.sort((a, b) => b.total - a.total),
+      hours: [...byHour.values()].sort((a, b) => b.total - a.total),
+      allProducts,
+      topProducts,
+      topByQty,
+      lowestProduct,
     };
-  }, [rows]);
+  }, [rows, cashierId, users.data]);
 
   const exportCsv = () => {
     if (!rows.length) return;
@@ -224,6 +255,9 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
           </Button>
           <Button variant={view === 'summary' ? 'default' : 'outline'} size="sm" onClick={() => setView('summary')}>
             <BarChart3 className="h-4 w-4" />Soo-koobid
+          </Button>
+          <Button variant={view === 'products' ? 'default' : 'outline'} size="sm" onClick={() => setView('products')}>
+            <Package className="h-4 w-4" />Badeecooyinka ({stats.allProducts.length})
           </Button>
           <Button variant="outline" size="sm" onClick={exportCsv} disabled={!rows.length}>
             <FileSpreadsheet className="h-4 w-4" />Soo deji CSV
@@ -325,41 +359,148 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
         </div>
       </div>
 
-      {/* Highlights: Top Product by Revenue, Top Product by Qty, Top Cashier, Top Method */}
-      {rows.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Card className="p-4">
-            <p className="text-xs font-semibold text-muted">Badeecada Ugu Lacagta Badan</p>
-            <p className="mt-1 truncate text-base font-bold">{stats.topProducts[0]?.name ?? '-'}</p>
-            <p className="mt-0.5 text-sm font-extrabold tabular-nums text-primary-ink">
-              {stats.topProducts[0] ? `${fmt(stats.topProducts[0].total)} · ${stats.topProducts[0].qty} xabbo` : '-'}
-            </p>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs font-semibold text-muted">Badeecada Ugu Tirada Badan</p>
-            <p className="mt-1 truncate text-base font-bold">{stats.topByQty[0]?.name ?? '-'}</p>
-            <p className="mt-0.5 text-sm font-extrabold tabular-nums text-primary-ink">
-              {stats.topByQty[0] ? `${stats.topByQty[0].qty} xabbo · ${fmt(stats.topByQty[0].total)}` : '-'}
-            </p>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs font-semibold text-muted">Kaashiyaha Ugu Iibka Badan</p>
-            <p className="mt-1 truncate text-base font-bold">{stats.cashiers[0]?.name ?? '-'}</p>
-            <p className="mt-0.5 text-sm font-extrabold tabular-nums">
-              {stats.cashiers[0] ? `${fmt(stats.cashiers[0].total)} · ${stats.cashiers[0].count} iib` : '-'}
-            </p>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs font-semibold text-muted">Habka Ugu Badan</p>
-            <p className="mt-1 truncate text-base font-bold">{stats.methods[0]?.label ?? '-'}</p>
-            <p className="mt-0.5 text-sm font-extrabold tabular-nums">
-              {stats.methods[0] ? `${fmt(stats.methods[0].total)} · ${stats.methods[0].count} iib` : '-'}
-            </p>
-          </Card>
-        </div>
-      )}
+      {/* Interactive Analytics Cards (Filterable) */}
+      {rows.length > 0 && (() => {
+        const pickedProd = prodPick === '__top_rev__' ? stats.topProducts[0]
+          : prodPick === '__low_rev__' ? stats.lowestProduct
+          : stats.allProducts.find((p) => p.name === prodPick);
+        const pickedQty = qtyPick === '__top_qty__' ? stats.topByQty[0]
+          : qtyPick === '__low_qty__' ? [...stats.allProducts].sort((a, b) => a.qty - b.qty)[0]
+          : stats.allProducts.find((p) => p.name === qtyPick);
+        const pickedCashier = cashierPick === '__top__' ? stats.cashiers[0]
+          : cashierPick === '__low__' ? stats.cashiers[stats.cashiers.length - 1]
+          : stats.cashiers.find((c) => c.id === cashierPick);
+        const pickedMethod = methodPick === '__top__' ? stats.methods[0]
+          : methodPick === '__low__' ? stats.methods[stats.methods.length - 1]
+          : stats.methods.find((m) => m.label === methodPick);
 
-      {error && !data ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <Spinner /> : view === 'summary' ? (
+        return (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Card className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-muted">Badeecada (Lacagta)</p>
+                <select value={prodPick} onChange={(e) => setProdPick(e.target.value)} aria-label="Dooro badeeco"
+                  className="max-w-[140px] rounded-lg border border-line bg-card px-2 py-1 text-xs font-medium">
+                  <option value="__top_rev__">Ugu badan</option>
+                  <option value="__low_rev__">Ugu yar</option>
+                  {stats.topProducts.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                </select>
+              </div>
+              <p className="mt-1.5 truncate text-base font-bold">{pickedProd?.name ?? '-'}</p>
+              <p className="mt-0.5 text-sm font-extrabold tabular-nums text-primary-ink">
+                {pickedProd ? `${fmt(pickedProd.total)} · ${pickedProd.qty} xabbo` : '-'}
+              </p>
+            </Card>
+
+            <Card className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-muted">Badeecada (Tirada)</p>
+                <select value={qtyPick} onChange={(e) => setQtyPick(e.target.value)} aria-label="Dooro badeeco tirada"
+                  className="max-w-[140px] rounded-lg border border-line bg-card px-2 py-1 text-xs font-medium">
+                  <option value="__top_qty__">Ugu badan</option>
+                  <option value="__low_qty__">Ugu yar</option>
+                  {stats.topByQty.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                </select>
+              </div>
+              <p className="mt-1.5 truncate text-base font-bold">{pickedQty?.name ?? '-'}</p>
+              <p className="mt-0.5 text-sm font-extrabold tabular-nums text-primary-ink">
+                {pickedQty ? `${pickedQty.qty} xabbo · ${fmt(pickedQty.total)}` : '-'}
+              </p>
+            </Card>
+
+            <Card className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-muted">Kaashiyaha</p>
+                <select value={cashierPick} onChange={(e) => setCashierPick(e.target.value)} aria-label="Dooro kaashiye"
+                  className="max-w-[140px] rounded-lg border border-line bg-card px-2 py-1 text-xs font-medium">
+                  <option value="__top__">Ugu badan</option>
+                  <option value="__low__">Ugu yar</option>
+                  {stats.cashiers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+              <p className="mt-1.5 truncate text-base font-bold">{pickedCashier?.name ?? '-'}</p>
+              <p className="mt-0.5 text-sm font-extrabold tabular-nums">
+                {pickedCashier ? `${fmt(pickedCashier.total)} · ${pickedCashier.count} iib` : '-'}
+              </p>
+            </Card>
+
+            <Card className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-muted">Habka Lacag-bixinta</p>
+                <select value={methodPick} onChange={(e) => setMethodPick(e.target.value)} aria-label="Dooro habka"
+                  className="max-w-[140px] rounded-lg border border-line bg-card px-2 py-1 text-xs font-medium">
+                  <option value="__top__">Ugu badan</option>
+                  <option value="__low__">Ugu yar</option>
+                  {stats.methods.map((m) => <option key={m.label} value={m.label}>{m.label}</option>)}
+                </select>
+              </div>
+              <p className="mt-1.5 truncate text-base font-bold">{pickedMethod?.label ?? '-'}</p>
+              <p className="mt-0.5 text-sm font-extrabold tabular-nums">
+                {pickedMethod ? `${fmt(pickedMethod.total)} · ${pickedMethod.count} iib` : '-'}
+              </p>
+            </Card>
+          </div>
+        );
+      })()}
+
+      {error && !data ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <Spinner /> : view === 'products' ? (
+        <Card className="space-y-4 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold">Falanqaynta Badeecooyinka ({stats.allProducts.length})</h2>
+              <p className="text-xs text-muted">
+                Ugu badan: <b>{stats.topProducts[0]?.name ?? '-'}</b> ({fmt(stats.topProducts[0]?.total ?? 0)}) ·
+                Ugu yar: <b>{stats.lowestProduct?.name ?? '-'}</b> ({fmt(stats.lowestProduct?.total ?? 0)})
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                <input value={prodQ} onChange={(e) => setProdQ(e.target.value)} placeholder="Raadi badeeco..."
+                  className="h-9 rounded-xl border border-line bg-card pl-9 pr-3 text-sm focus:border-primary focus:outline-none" />
+              </div>
+              <select value={prodSort} onChange={(e) => setProdSort(e.target.value as typeof prodSort)} aria-label="Kala horreynta"
+                className="h-9 rounded-xl border border-line bg-card px-3 text-sm font-medium">
+                <option value="rev_desc">Lacagta: Ugu badan → Ugu yar</option>
+                <option value="rev_asc">Lacagta: Ugu yar → Ugu badan</option>
+                <option value="qty_desc">Tirada: Ugu badan → Ugu yar</option>
+                <option value="qty_asc">Tirada: Ugu yar → Ugu badan</option>
+              </select>
+            </div>
+          </div>
+          {stats.allProducts.length === 0 ? <p className="py-6 text-center text-sm text-muted">Xog ma jirto.</p> : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line text-xs text-muted">
+                    <th className="pb-2">#</th>
+                    <th className="pb-2">Badeeco</th>
+                    <th className="pb-2 text-right">Tirada</th>
+                    <th className="pb-2 text-right">Celcelis</th>
+                    <th className="pb-2 text-right">Saamiga %</th>
+                    <th className="pb-2 text-right">Wadarta</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {stats.allProducts
+                    .filter((p) => !prodQ.trim() || p.name.toLowerCase().includes(prodQ.trim().toLowerCase()))
+                    .sort((a, b) => prodSort === 'rev_desc' ? b.total - a.total : prodSort === 'rev_asc' ? a.total - b.total : prodSort === 'qty_desc' ? b.qty - a.qty : a.qty - b.qty)
+                    .map((p, idx) => (
+                      <tr key={p.name} className="hover:bg-slate-50">
+                        <td className="py-2.5 text-xs text-muted">{idx + 1}</td>
+                        <td className="py-2.5 font-medium">{p.name}</td>
+                        <td className="py-2.5 text-right tabular-nums">{p.qty}</td>
+                        <td className="py-2.5 text-right tabular-nums text-muted">{fmt(p.qty ? Math.round(p.total / p.qty) : 0)}</td>
+                        <td className="py-2.5 text-right tabular-nums text-muted">{stats.total ? ((p.total / stats.total) * 100).toFixed(1) : '0.0'}%</td>
+                        <td className="py-2.5 text-right font-bold tabular-nums">{fmt(p.total)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      ) : view === 'summary' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="p-4">
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold"><Filter className="h-4 w-4 text-primary" />Habka Lacag-bixinta</h2>
@@ -376,16 +517,40 @@ export function SalesReview({ onChanged }: { onChanged: () => void }) {
           </Card>
 
           <Card className="p-4">
-            <h2 className="mb-3 text-sm font-bold">Iibka Kaashiyeyaasha</h2>
+            <h2 className="mb-3 text-sm font-bold">Iibka Kaashiyeyaasha (Riix si aad u shaandhayso)</h2>
             {stats.cashiers.length === 0 ? <p className="text-sm text-muted">Xog ma jirto.</p> : (
               <ul className="divide-y divide-line">
-                {stats.cashiers.map((c) => (
-                  <li key={c.name} className="flex items-center justify-between py-2.5 text-sm">
-                    <div><p className="font-semibold">{c.name}</p><p className="text-xs text-muted">{c.count} iib</p></div>
-                    <span className="font-bold tabular-nums">{fmt(c.total)}</span>
+                {stats.cashiers.map((c, idx) => (
+                  <li key={c.id}>
+                    <button type="button" onClick={() => setCashierId(cashierId === c.id ? '' : c.id)}
+                      className={cn('flex w-full items-center justify-between rounded-lg px-2 py-2.5 text-left text-sm transition hover:bg-slate-50', cashierId === c.id && 'bg-primary-50')}>
+                      <div>
+                        <p className="font-semibold">{idx + 1}. {c.name}</p>
+                        <p className="text-xs text-muted">{c.count} iib · {c.items} shay · Celcelis {fmt(c.count ? Math.round(c.total / c.count) : 0)}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold tabular-nums">{fmt(c.total)}</p>
+                        <p className="text-xs text-muted">{stats.total ? ((c.total / stats.total) * 100).toFixed(1) : '0.0'}%</p>
+                      </div>
+                    </button>
                   </li>
                 ))}
               </ul>
+            )}
+          </Card>
+
+          <Card className="p-4 lg:col-span-2">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold"><Clock className="h-4 w-4 text-primary" />Saacadaha Ugu Mashquulka Badan (Peak Hours)</h2>
+            {stats.hours.length === 0 ? <p className="text-sm text-muted">Xog ma jirto.</p> : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                {stats.hours.slice(0, 12).map((h) => (
+                  <div key={h.hour} className="rounded-xl border border-line p-3">
+                    <p className="text-xs font-semibold text-muted">{String(h.hour).padStart(2, '0')}:00 - {String((h.hour + 1) % 24).padStart(2, '0')}:00</p>
+                    <p className="mt-1 text-base font-bold tabular-nums">{fmt(h.total)}</p>
+                    <p className="text-xs text-muted">{h.count} iib</p>
+                  </div>
+                ))}
+              </div>
             )}
           </Card>
 
